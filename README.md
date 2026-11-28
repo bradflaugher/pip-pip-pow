@@ -15,7 +15,15 @@ Drop every domino on the board so each colored zone's rule comes true. Inspired 
 
 ## Controls
 
-Drag a domino over two empty squares and it turns to fit, across or down. Tap it to flip it end-for-end. Drag it off the board to return it to the tray.
+- **Mouse / Touch:** Drag a domino over two empty squares and it turns to fit, across or down. Tap it to flip it end-for-end. Drag it off the board to return it to the tray.
+- **Gamepad / Controller:**
+  - **D-Pad / Left Stick:** Move the cursor across the tray, board cells, or active modal buttons.
+  - **A:** Pick up a domino from the tray, place a held domino on the board, pick up a placed domino to move/remove it, or activate a modal button.
+  - **X / RB / LB:** Rotate a held domino 90° (CW / CCW), or cycle through tray dominoes when not holding one.
+  - **B:** Cancel / return held (or highlighted) domino to the tray, or close an open modal.
+  - **Y:** Undo.
+  - **Select / Back:** Hint.
+  - **Start:** Open/close the help menu, or advance to the next puzzle when solved.
 
 ## Development
 
