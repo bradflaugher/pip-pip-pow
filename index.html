@@ -456,6 +456,7 @@ function pipHalf(v){
 
 function loadPuzzle(){
   clearTimeout(winTimer);winTimer=0;
+  gpClearHold();GP.zone='tray';GP.trayIdx=0;GP.cell=0;GP.modalIdx=0;
   P=generate(curDiff(),curKey());
   won=false;hints=0;undo=[];tAcc=0;tStart=0;regState=P.regions.map(()=>0);
   S=P.doms.map(()=>({ca:-1,d:0,angle:0,hinted:false}));
@@ -488,7 +489,6 @@ function loadPuzzle(){
   });
   layout(true);update(true);renderChrome();
   if(S.some(s=>s.ca>=0)&&!won)tStart=Date.now();
-  gpReset();
 }
 
 function renderChrome(){
@@ -816,7 +816,7 @@ function route(){
 }
 addEventListener('hashchange',()=>{const h=mode==='daily'?'#daily-'+date:'#'+mode+'-'+level;if(location.hash!==h)route();});
 /* ---------- Gamepad ---------- */
-const GP={active:false,zone:'tray',trayIdx:0,cell:0,held:-1,heldDir:0,heldFrom:null,heldSnap:null,modalIdx:0,prevBtn:[],repDir:'',repAt:0,raf:0};
+const GP={active:false,zone:'tray',trayIdx:0,cell:0,held:-1,heldDir:0,heldFrom:null,heldSnap:null,modalIdx:0,padIdx:-1,prevBtns:{},repDir:'',repAt:0,raf:0};
 const gpOpenModal=()=>[...document.querySelectorAll('.modal.show')].pop()||null;
 const gpModalBtns=m=>m?[...m.querySelectorAll('button:not(:disabled)')]:[];
 const gpTrayList=()=>S?S.map((s,i)=>s.ca<0?i:-1).filter(i=>i>=0):[];
@@ -833,22 +833,21 @@ function gpClearCursor(){
   document.querySelectorAll('.gp-cursor').forEach(e=>e.classList.remove('gp-cursor'));
   els.forEach(e=>e.classList.remove('gp-bad'));
 }
+function gpClearHold(){
+  if(GP.held>=0&&els[GP.held])els[GP.held].classList.remove('drag','gp-bad');
+  clearGhost();
+  GP.held=-1;GP.heldFrom=null;GP.heldSnap=null;
+}
 function gpDropHold(restore){
   if(GP.held<0)return;
-  const i=GP.held;
-  els[i].classList.remove('drag','gp-bad');clearGhost();
-  if(restore&&GP.heldFrom)setDir(S[i],GP.heldFrom.d);
-  GP.held=-1;GP.heldFrom=null;GP.heldSnap=null;
-  renderDom(i);
+  const i=GP.held,from=GP.heldFrom;
+  gpClearHold();
+  if(restore&&from&&S&&S[i])setDir(S[i],from.d);
+  if(S&&S[i]&&els[i])renderDom(i);
 }
 function gpDeactivate(){
   if(!GP.active&&GP.held<0)return;
   gpDropHold(true);GP.active=false;gpClearCursor();
-}
-function gpReset(){
-  gpDropHold(false);
-  GP.zone='tray';GP.trayIdx=0;GP.cell=0;GP.modalIdx=0;
-  gpSync();
 }
 function gpNearestBoardCell(x,fromBottom){
   let best=0,bd=1e9;
@@ -1081,38 +1080,52 @@ function gpPoll(now){
   GP.raf=0;
   if(!navigator.getGamepads)return;
   const pads=navigator.getGamepads();
-  let pad=null;
-  for(let i=0;i<pads.length;i++)if(pads[i]&&pads[i].connected){pad=pads[i];break;}
-  if(!pad)return;
+  const connected=[];
+  for(let i=0;i<pads.length;i++)if(pads[i]&&pads[i].connected)connected.push({slot:i,p:pads[i]});
+  if(!connected.length)return;
   GP.raf=requestAnimationFrame(gpPoll);
-  if(document.hidden||drag)return;
-  const btn=i=>!!(pad.buttons[i]&&pad.buttons[i].pressed);
-  const edge=i=>btn(i)&&!GP.prevBtn[i];
-  const ax=pad.axes[0]||0,ay=pad.axes[1]||0,dz=.45;
-  let dir='';
-  if(btn(12))dir='u';else if(btn(13))dir='d';else if(btn(14))dir='l';else if(btn(15))dir='r';
-  else if(Math.abs(ax)>dz||Math.abs(ay)>dz)dir=Math.abs(ax)>Math.abs(ay)?(ax<0?'l':'r'):(ay<0?'u':'d');
-  const anyEdge=[0,1,2,3,4,5,8,9].some(edge);
-  if(!GP.active&&(dir||anyEdge)){
-    GP.active=true;
-    const m=gpOpenModal();
-    if(m){const btns=gpModalBtns(m);GP.modalIdx=Math.max(0,btns.length-1);}
-    gpSync();
+  const readPad=({slot,p})=>{
+    const b=i=>!!(p.buttons&&p.buttons[i]&&p.buttons[i].pressed);
+    const prev=GP.prevBtns[slot]||[];
+    const edge=i=>b(i)&&!prev[i];
+    const ax=(p.axes&&p.axes[0])||0,ay=(p.axes&&p.axes[1])||0,dz=.45;
+    let dir='';
+    if(b(12))dir='u';else if(b(13))dir='d';else if(b(14))dir='l';else if(b(15))dir='r';
+    else if(Math.abs(ax)>dz||Math.abs(ay)>dz)dir=Math.abs(ax)>Math.abs(ay)?(ax<0?'l':'r'):(ay<0?'u':'d');
+    const anyEdge=[0,1,2,3,4,5,8,9,12,13,14,15].some(edge);
+    return {slot,b,edge,dir,anyEdge};
+  };
+  const states=connected.map(readPad);
+  if(!document.hidden&&!drag){
+    let cur=states.find(s=>s.slot===GP.padIdx)||null;
+    const other=states.find(s=>s!==cur&&(s.anyEdge||s.dir));
+    if(other&&(!cur||(!cur.anyEdge&&!cur.dir))){cur=other;GP.padIdx=cur.slot;GP.repDir='';}
+    if(!cur){cur=states[0];GP.padIdx=cur.slot;}
+    const {edge,dir,anyEdge}=cur;
+    if(!GP.active&&(dir||anyEdge)){
+      GP.active=true;
+      const m=gpOpenModal();
+      if(m){const btns=gpModalBtns(m);GP.modalIdx=Math.max(0,btns.length-1);}
+      gpSync();
+    }
+    if(GP.active){
+      if(dir){
+        if(dir!==GP.repDir){GP.repDir=dir;GP.repAt=now+260;gpMoveDir(dir==='u'?-1:dir==='d'?1:0,dir==='l'?-1:dir==='r'?1:0);}
+        else if(now>=GP.repAt){GP.repAt=now+110;gpMoveDir(dir==='u'?-1:dir==='d'?1:0,dir==='l'?-1:dir==='r'?1:0);}
+      }else{GP.repDir='';}
+      if(edge(0))gpPressA();
+      else if(edge(1))gpPressB();
+      else if(edge(2)||edge(5))gpPressRotate(1);
+      else if(edge(4))gpPressRotate(-1);
+      else if(edge(3))gpPressY();
+      else if(edge(8))gpPressSelect();
+      else if(edge(9))gpPressStart();
+    }
   }
-  if(GP.active){
-    if(dir){
-      if(dir!==GP.repDir){GP.repDir=dir;GP.repAt=now+260;gpMoveDir(dir==='u'?-1:dir==='d'?1:0,dir==='l'?-1:dir==='r'?1:0);}
-      else if(now>=GP.repAt){GP.repAt=now+110;gpMoveDir(dir==='u'?-1:dir==='d'?1:0,dir==='l'?-1:dir==='r'?1:0);}
-    }else{GP.repDir='';}
-    if(edge(0))gpPressA();
-    else if(edge(1))gpPressB();
-    else if(edge(2)||edge(5))gpPressRotate(1);
-    else if(edge(4))gpPressRotate(-1);
-    else if(edge(3))gpPressY();
-    else if(edge(8))gpPressSelect();
-    else if(edge(9))gpPressStart();
+  for(const s of states){
+    const arr=GP.prevBtns[s.slot]||(GP.prevBtns[s.slot]=[]);
+    for(let i=0;i<16;i++)arr[i]=s.b(i);
   }
-  for(let i=0;i<16;i++)GP.prevBtn[i]=btn(i);
 }
 function gpStart(){if(!GP.raf&&navigator.getGamepads)GP.raf=requestAnimationFrame(gpPoll);}
 addEventListener('gamepadconnected',gpStart);
