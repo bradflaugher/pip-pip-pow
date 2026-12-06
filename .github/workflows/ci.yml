@@ -1,0 +1,54 @@
+name: CI
+
+on:
+  pull_request:
+    branches:
+      - main
+  push:
+    branches:
+      - main
+
+permissions: {}
+
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Validate static assets, manifest, and fingerprinting
+        run: |
+          python3 - <<'EOF'
+          import json, shutil, subprocess, tempfile
+          from pathlib import Path
+
+          required = [
+              'index.html', '_headers', 'manifest.webmanifest',
+              'icon.svg', 'favicon.ico', 'favicon-32x32.png',
+              'apple-touch-icon.png', 'icon-192.png', 'icon-512.png', 'og-image.png',
+          ]
+          for rel in required:
+              assert Path(rel).is_file(), f'Missing required asset: {rel}'
+
+          manifest = json.loads(Path('manifest.webmanifest').read_text(encoding='utf-8'))
+          assert manifest.get('name'), 'manifest missing name'
+          assert manifest.get('icons'), 'manifest missing icons'
+
+          with tempfile.TemporaryDirectory() as td:
+              dst = Path(td) / '_site'
+              dst.mkdir()
+              for rel in required:
+                  shutil.copy2(rel, dst / rel)
+              subprocess.run(['python3', 'scripts/fingerprint_assets.py', str(dst)], check=True)
+              html = (dst / 'index.html').read_text(encoding='utf-8')
+              assert 'apple-touch-icon.png?v=' in html, 'apple-touch-icon not fingerprinted'
+              assert 'og-image.png?v=' in html, 'og-image not fingerprinted'
+          print('OK: static assets, manifest, and deploy fingerprinting verified')
+          EOF
