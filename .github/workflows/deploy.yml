@@ -48,6 +48,7 @@ jobs:
         run: |
           mkdir -p _site
           cp index.html icon.svg favicon.ico favicon-32x32.png apple-touch-icon.png icon-192.png icon-512.png og-image.png manifest.webmanifest _headers _site/
+          python3 scripts/fingerprint_assets.py _site
           test -f _site/index.html
           test -f _site/_headers
           test -f _site/manifest.webmanifest
