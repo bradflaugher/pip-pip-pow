@@ -1199,7 +1199,7 @@ function gpPoll(now){
 }
 function gpStart(){if(!GP.raf&&navigator.getGamepads)GP.raf=requestAnimationFrame(gpPoll);}
 addEventListener('gamepadconnected',gpStart);
-addEventListener('gamepaddisconnected',()=>{try{if(![...(navigator.getGamepads?.()||[])].some(p=>p&&p.connected))gpDeactivate();}catch(e){}});
+addEventListener('gamepaddisconnected',e=>{if(e?.gamepad)delete GP.prevBtns[e.gamepad.index];try{if(![...(navigator.getGamepads?.()||[])].some(p=>p&&p.connected)){GP.prevBtns={};gpDeactivate();}}catch(err){}});
 addEventListener('keydown',gpDeactivate,{passive:true});
 addEventListener('pointerdown',gpDeactivate,{passive:true});
 addEventListener('mousemove',e=>{if(GP.active&&GP.held<0&&Math.hypot(e.movementX||0,e.movementY||0)>4)gpDeactivate();},{passive:true});
