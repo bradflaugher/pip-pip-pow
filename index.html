@@ -109,6 +109,22 @@ footer{display:flex;gap:8px;padding-top:10px}
 .credit-links{margin:12px 0 0;padding-top:10px;border-top:1px solid var(--line);font-size:12px;color:var(--muted);text-align:center}
 .credit-links a{color:inherit;text-decoration:underline;text-underline-offset:2px}
 footer .btn.confirming{background:#d94826;border-color:#d94826;color:#fff}
+.dock-hint{margin-top:6px;font-size:11.5px;font-weight:700;color:var(--ink2);text-align:center;opacity:.92;transition:opacity .42s ease}
+.dock-hint.is-dimmed{opacity:.42}
+.dock-hint:hover{opacity:.96}
+.dock-hint kbd{font:inherit}
+.dock-hint .hint-sep{margin-inline:4px;opacity:.65}
+.dock-hint .hint-gp{display:none}
+body.gamepad-active .dock-hint .hint-kb{display:none}
+body.gamepad-active .dock-hint .hint-gp{display:inline}
+.dock-hint kbd.gp-btn{display:inline-flex;align-items:center;justify-content:center;vertical-align:-1px;font:800 10.5px/1 system-ui,-apple-system,sans-serif;letter-spacing:.02em;text-shadow:none;box-shadow:0 1px 2px rgb(0 0 0 / 35%),inset 0 1px 0 rgb(255 255 255 / 28%)}
+.dock-hint kbd.gp-a,.dock-hint kbd.gp-b,.dock-hint kbd.gp-x,.dock-hint kbd.gp-y{min-width:18px;height:18px;padding-inline:3px;border-radius:999px}
+.dock-hint kbd.gp-a{background:#107c10;color:#fff;border:1px solid #35b935}
+.dock-hint kbd.gp-b{background:#d13438;color:#fff;border:1px solid #f06568}
+.dock-hint kbd.gp-x{background:#0078d4;color:#fff;border:1px solid #4ca8f5}
+.dock-hint kbd.gp-y{background:#eab308;color:#18181b;border:1px solid #fde047}
+.dock-hint kbd.gp-pill{height:18px;padding:0 6px;border-radius:5px;background:#23272f;color:#f4f4f5;border:1px solid rgb(255 255 255 / 24%)}
+@media (max-width:680px),(pointer:coarse),(orientation:landscape) and (max-height:520px){.dock-hint{display:none}}
 .modal{position:fixed;inset:0;z-index:50;background:rgba(10,12,28,.55);display:none;align-items:center;justify-content:center;padding:18px;backdrop-filter:blur(3px)}
 .modal.show{display:flex}
 .sheet{background:var(--card);border:3px solid var(--line);border-radius:22px;padding:22px;max-width:420px;width:100%;max-height:88dvh;overflow:auto;
@@ -160,6 +176,10 @@ footer .btn.confirming{background:#d94826;border-color:#d94826;color:#fff}
     <button class="btn" id="btnHint">Hint</button>
     <button class="btn primary" id="btnSkip">Skip ›</button>
   </footer>
+  <div class="dock-hint" id="dockHint" aria-hidden="true">
+    <span class="hint-kb"><kbd>Drag</kbd> place domino <span class="hint-sep">·</span> <kbd>Tap</kbd> flip <span class="hint-sep">·</span> <kbd>Ctrl+Z</kbd> undo <span class="hint-sep">·</span> <kbd>F</kbd> fullscreen</span>
+    <span class="hint-gp"><kbd class="gp-btn gp-pill">L-Stick</kbd>/<kbd class="gp-btn gp-pill">D-Pad</kbd> move <span class="hint-sep">·</span> <kbd class="gp-btn gp-a">A</kbd> pick/place <span class="hint-sep">·</span> <kbd class="gp-btn gp-x">X</kbd>/<kbd class="gp-btn gp-pill">LB</kbd>/<kbd class="gp-btn gp-pill">RB</kbd> rotate <span class="hint-sep">·</span> <kbd class="gp-btn gp-b">B</kbd> return <span class="hint-sep">·</span> <kbd class="gp-btn gp-y">Y</kbd> undo <span class="hint-sep">·</span> <kbd class="gp-btn gp-pill">Select</kbd> hint</span>
+  </div>
 </div>
 
 <div class="modal" id="helpModal"><div class="sheet">
@@ -882,9 +902,21 @@ function gpDropHold(restore){
   if(restore&&from&&S&&S[i])setDir(S[i],from.d);
   if(S&&S[i]&&els[i])renderDom(i);
 }
+let dockHintTimer=0;
+function wakeDockHint(){
+  const el=$('#dockHint');if(!el)return;
+  el.classList.remove('is-dimmed');
+  clearTimeout(dockHintTimer);
+  dockHintTimer=setTimeout(()=>el.classList.add('is-dimmed'),6000);
+}
+function syncGpHint(on){
+  const was=document.body.classList.contains('gamepad-active');
+  document.body.classList.toggle('gamepad-active',on);
+  if(was!==on)wakeDockHint();
+}
 function gpDeactivate(){
-  if(!GP.active&&GP.held<0)return;
-  gpDropHold(true);GP.active=false;gpClearCursor();
+  if(!GP.active&&GP.held<0){syncGpHint(false);return;}
+  gpDropHold(true);GP.active=false;gpClearCursor();syncGpHint(false);
 }
 function gpNearestBoardCell(x,fromBottom){
   let best=0,bd=1e9;
@@ -1141,6 +1173,7 @@ function gpPoll(now){
     const {edge,dir,anyEdge}=cur;
     if(!GP.active&&(dir||anyEdge)){
       GP.active=true;
+      syncGpHint(true);
       const m=gpOpenModal();
       if(m){const btns=gpModalBtns(m);GP.modalIdx=Math.max(0,btns.length-1);}
       gpSync();
@@ -1166,11 +1199,13 @@ function gpPoll(now){
 }
 function gpStart(){if(!GP.raf&&navigator.getGamepads)GP.raf=requestAnimationFrame(gpPoll);}
 addEventListener('gamepadconnected',gpStart);
+addEventListener('gamepaddisconnected',()=>{try{if(![...(navigator.getGamepads?.()||[])].some(p=>p&&p.connected))gpDeactivate();}catch(e){}});
+addEventListener('keydown',gpDeactivate,{passive:true});
 addEventListener('pointerdown',gpDeactivate,{passive:true});
 addEventListener('mousemove',e=>{if(GP.active&&GP.held<0&&Math.hypot(e.movementX||0,e.movementY||0)>4)gpDeactivate();},{passive:true});
 if(navigator.getGamepads){try{if([...navigator.getGamepads()].some(Boolean))gpStart();}catch(e){}}
 
-applyTheme();route();
+applyTheme();route();wakeDockHint();
 if(!store.seenHelp)$('#helpModal').classList.add('show');
 window.__ppp={generate,countSolutions,DIFFS,get P(){return P;},get S(){return S;},get L(){return L;}};
 })();
