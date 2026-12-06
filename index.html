@@ -106,6 +106,7 @@ footer{display:flex;gap:8px;padding-top:10px}
 .btn{flex:1;padding:12px 0;border-radius:14px;background:var(--card);border:2px solid var(--line);box-shadow:var(--shadow);font-weight:800;font-size:14px}
 .btn.primary{background:var(--accent);color:#fff}
 .btn:disabled{opacity:.4}
+footer .btn.confirming{background:#d94826;border-color:#d94826;color:#fff}
 .modal{position:fixed;inset:0;z-index:50;background:rgba(10,12,28,.55);display:none;align-items:center;justify-content:center;padding:18px;backdrop-filter:blur(3px)}
 .modal.show{display:flex}
 .sheet{background:var(--card);border:3px solid var(--line);border-radius:22px;padding:22px;max-width:420px;width:100%;max-height:88dvh;overflow:auto;
@@ -594,6 +595,7 @@ function update(silent){
   });
   if(!silent&&!tStart&&!won&&S.some(s=>s.ca>=0))tStart=Date.now();
   $('#btnUndo').disabled=!undo.length||won;$('#btnHint').disabled=won;$('#btnClear').disabled=won||!S.some(s=>s.ca>=0&&!s.hinted);
+  disarmSkip();
   $('#btnSkip').textContent=won?'Next ›':'Skip ›';
   if(!silent){if(newBad)sfx.bad();else if(newGood&&!allOk)sfx.good();}
   if(allOk&&!won&&!silent)win();
@@ -767,7 +769,22 @@ function closeModal(m){
 $('#tabs').addEventListener('click',e=>{const m=e.target.dataset&&e.target.dataset.m;if(m&&m!==mode)go(m);});
 $('#prev').onclick=()=>step(-1);$('#next').onclick=()=>step(1);
 $('#btnUndo').onclick=doUndo;$('#btnClear').onclick=doClear;$('#btnHint').onclick=doHint;
-$('#btnSkip').onclick=()=>won?nextAfterWin():(mode==='daily'?go(store.lastDiff||'medium'):step(1));
+let skipConfirmTimer=null;
+function disarmSkip(){
+  if(!skipConfirmTimer)return;
+  clearTimeout(skipConfirmTimer);skipConfirmTimer=null;
+  const b=$('#btnSkip');b.classList.remove('confirming');b.textContent=won?'Next ›':'Skip ›';
+}
+$('#btnSkip').onclick=()=>{
+  if(won){disarmSkip();nextAfterWin();return;}
+  if(!skipConfirmTimer){
+    const b=$('#btnSkip');b.classList.add('confirming');b.textContent='Skip?';
+    skipConfirmTimer=setTimeout(disarmSkip,4000);
+    return;
+  }
+  disarmSkip();
+  mode==='daily'?go(store.lastDiff||'medium'):step(1);
+};
 $('#btnNext').onclick=nextAfterWin;$('#btnShare').onclick=share;
 $('#btnSound').onclick=()=>{store.sound=!store.sound;save();renderChrome();sfx.rot();};
 const canFs=()=>{
